@@ -13,7 +13,7 @@ app.use((req, res, next) => {
 
 const manifest = {
     id: "community.hebrew.ai.subs",
-    version: "1.0.0",
+    version: "1.0.1",
     name: "Hebrew AI Subtitles",
     description: "תרגום כתוביות איכותי לעברית בזמן אמת",
     resources: ["subtitles"],
@@ -29,30 +29,39 @@ app.get("/manifest.json", (req, res) => {
     res.json(manifest);
 });
 
-// תפיסת כל בקשות הכתוביות בצורה שתואמת לכל גרסת Express
-app.get(/^\/subtitles\/([^/]+)\/([^/]+)(?:\/(.+))?\.json\$/, async (req, res) => {
-    try {
-        const type = req.params[0];
-        const cleanId = req.params[1];
-        const extra = req.params[2];
+app.get("/subtitles/:type/:id/:extra.json", handleSubtitles);
+app.get("/subtitles/:type/:id.json", handleSubtitles);
 
+async function handleSubtitles(req, res) {
+    try {
+        const { type, id, extra } = req.params;
         const host = "opensubtitles-v3" + ".strem.io";
         const baseSubUrl = `https://${host}/subtitles`;
 
-        let queryUrl = `${baseSubUrl}/${type}/${cleanId}.json`;
+        let urlsToTry = [];
         if (extra && extra.includes("videoHash=")) {
-            queryUrl = `${baseSubUrl}/${type}/${cleanId}/${extra}.json`;
+            urlsToTry.push(`${baseSubUrl}/${type}/${id}/${extra}.json`);
+        }
+        urlsToTry.push(`${baseSubUrl}/${type}/${id}.json`);
+
+        // גיבוי לאנימה: אם זו עונה 2 של בלאק קלובר, מנסה גם מספור רציף (עונה 1 פרק 170+X)
+        if (id.startsWith("tt7441658:2:")) {
+            const ep = parseInt(id.split(":")[2]);
+            if (!isNaN(ep)) {
+                urlsToTry.push(`${baseSubUrl}/${type}/tt7441658:1:${170 + ep}.json`);
+            }
         }
 
-        const response = await axios.get(queryUrl);
-        let subs = response.data.subtitles || [];
-
-        if (subs.length === 0 && extra) {
-            const fallbackRes = await axios.get(`${baseSubUrl}/${type}/${cleanId}.json`);
-            subs = fallbackRes.data.subtitles || [];
+        let enSub = null;
+        for (const url of urlsToTry) {
+            try {
+                const response = await axios.get(url);
+                const subs = response.data.subtitles || [];
+                enSub = subs.find(s => s.lang === "eng" || s.lang === "en");
+                if (enSub) break;
+            } catch (err) {}
         }
 
-        const enSub = subs.find(s => s.lang === "eng" || s.lang === "en");
         if (!enSub) return res.json({ subtitles: [] });
 
         const protocol = req.headers["x-forwarded-proto"] || req.protocol;
@@ -69,7 +78,7 @@ app.get(/^\/subtitles\/([^/]+)\/([^/]+)(?:\/(.+))?\.json\$/, async (req, res) =>
     } catch (e) {
         res.json({ subtitles: [] });
     }
-});
+}
 
 app.get("/translate", async (req, res) => {
     try {
