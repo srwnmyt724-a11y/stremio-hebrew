@@ -1,10 +1,16 @@
-const { addonBuilder, getRouter } = require("stremio-addon-sdk");
 const axios = require("axios");
 const express = require("express");
 const { GoogleGenAI } = require("@google/genai");
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const app = express();
 const cache = new Map();
+
+// אישור גישה ל-Stremio מכל מכשיר (CORS)
+app.use((req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Headers", "*");
+    next();
+});
 
 const manifest = {
     id: "community.hebrew.ai.subs",
@@ -16,46 +22,56 @@ const manifest = {
     idPrefixes: ["tt", "kitsu"]
 };
 
-const builder = new addonBuilder(manifest);
+// דף הבית וקובץ ההגדרות של התוסף
+app.get("/", (req, res) => {
+    res.send("Hebrew AI Subtitles Addon is Running!");
+});
 
-builder.defineSubtitlesHandler(async ({ type, id, extra }) => {
+app.get("/manifest.json", (req, res) => {
+    res.json(manifest);
+});
+
+// חיפוש כתוביות באנגלית והפניה לתרגום
+app.get("/subtitles/:type/:id/:extra?.json", async (req, res) => {
     try {
+        const { type, id, extra } = req.params;
+        const cleanId = id.replace(".json", "");
         const host = "opensubtitles-v3" + ".strem.io";
         const baseSubUrl = `https://${host}/subtitles`;
-        let queryUrl = `${baseSubUrl}/${type}/${id}.json`;
-        
-        if (extra && extra.videoHash) {
-            queryUrl = `${baseSubUrl}/${type}/${id}/videoHash=${extra.videoHash}.json`;
+
+        let queryUrl = `${baseSubUrl}/${type}/${cleanId}.json`;
+        if (extra && extra.includes("videoHash=")) {
+            queryUrl = `${baseSubUrl}/${type}/${cleanId}/${extra}.json`;
         }
 
         const response = await axios.get(queryUrl);
         let subs = response.data.subtitles || [];
-        
-        if (subs.length === 0 && extra && extra.videoHash) {
-            const fallbackRes = await axios.get(`${baseSubUrl}/${type}/${id}.json`);
+
+        if (subs.length === 0 && extra) {
+            const fallbackRes = await axios.get(`${baseSubUrl}/${type}/${cleanId}.json`);
             subs = fallbackRes.data.subtitles || [];
         }
 
         const enSub = subs.find(s => s.lang === "eng" || s.lang === "en");
-        if (!enSub) return { subtitles: [] };
+        if (!enSub) return res.json({ subtitles: [] });
 
-        const baseUrl = process.env.RENDER_EXTERNAL_URL || "http://localhost:7000";
+        const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+        const baseUrl = process.env.RENDER_EXTERNAL_URL || `${protocol}://${req.get("host")}`;
         const translatedUrl = `${baseUrl}/translate?url=${encodeURIComponent(enSub.url)}`;
 
-        return {
+        res.json({
             subtitles: [{
                 id: "he-ai-sub",
                 url: translatedUrl,
                 lang: "heb"
             }]
-        };
+        });
     } catch (e) {
-        return { subtitles: [] };
+        res.json({ subtitles: [] });
     }
 });
 
-const app = express();
-
+// תרגום הכתוביות בזמן אמת לעברית
 app.get("/translate", async (req, res) => {
     try {
         const subUrl = req.query.url;
@@ -66,6 +82,10 @@ app.get("/translate", async (req, res) => {
             return res.send(cache.get(subUrl));
         }
 
+        const apiKey = process.env.GEMINI_API_KEY;
+        if (!apiKey) return res.status(500).send("Missing GEMINI_API_KEY in Render");
+
+        const ai = new GoogleGenAI({ apiKey });
         const { data: srtContent } = await axios.get(subUrl);
 
         const prompt = `אתה מתרגם כתוביות מקצועי לסדרות ואנימה. תרגם את קובץ ה-SRT הבא מאנגלית לעברית טבעית, זורמת ומדויקת.
@@ -95,9 +115,7 @@ ${srtContent}`;
     }
 });
 
-app.use(getRouter(builder.getInterface()));
-
 const port = process.env.PORT || 7000;
 app.listen(port, () => {
-    console.log(`Addon running on port ${port}`);
+    console.log(`Addon running successfully on port ${port}`);
 });
