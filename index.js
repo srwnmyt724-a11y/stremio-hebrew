@@ -5,7 +5,6 @@ const { GoogleGenAI } = require("@google/genai");
 const app = express();
 const cache = new Map();
 
-// אישור גישה ל-Stremio מכל מכשיר (CORS)
 app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Headers", "*");
@@ -22,7 +21,6 @@ const manifest = {
     idPrefixes: ["tt", "kitsu"]
 };
 
-// דף הבית וקובץ ההגדרות של התוסף
 app.get("/", (req, res) => {
     res.send("Hebrew AI Subtitles Addon is Running!");
 });
@@ -31,11 +29,13 @@ app.get("/manifest.json", (req, res) => {
     res.json(manifest);
 });
 
-// חיפוש כתוביות באנגלית והפניה לתרגום
-app.get("/subtitles/:type/:id/:extra?.json", async (req, res) => {
+// תפיסת כל בקשות הכתוביות בצורה שתואמת לכל גרסת Express
+app.get(/^\/subtitles\/([^/]+)\/([^/]+)(?:\/(.+))?\.json\$/, async (req, res) => {
     try {
-        const { type, id, extra } = req.params;
-        const cleanId = id.replace(".json", "");
+        const type = req.params[0];
+        const cleanId = req.params[1];
+        const extra = req.params[2];
+
         const host = "opensubtitles-v3" + ".strem.io";
         const baseSubUrl = `https://${host}/subtitles`;
 
@@ -71,7 +71,6 @@ app.get("/subtitles/:type/:id/:extra?.json", async (req, res) => {
     }
 });
 
-// תרגום הכתוביות בזמן אמת לעברית
 app.get("/translate", async (req, res) => {
     try {
         const subUrl = req.query.url;
