@@ -6,9 +6,9 @@
     "start": "node index.js"
   },
   "dependencies": {
-    "stremio-addon-sdk": "^1.6.10",
-    "axios": "^1.6.7",
-    "express": "^4.18.2",
-    "@google/genai": "^0.1.1"
+    "stremio-addon-sdk": "latest",
+    "axios": "latest",
+    "express": "latest",
+    "@google/genai": "latest"
   }
 }
