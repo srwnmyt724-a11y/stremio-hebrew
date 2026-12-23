@@ -11,18 +11,20 @@ app.use((req, res, next) => {
     next();
 });
 
+const logoHost = "raw.githubusercontent" + ".com";
 const manifest = {
     id: "community.hebrew.ai.subs",
-    version: "2.1.0",
+    version: "2.2.0",
     name: "Hebrew AI Subtitles",
     description: "מאתר כתוביות מקוריות עם זמנים מדויקים ומתרגם לעברית ב-AI",
+    logo: `https://${logoHost}/srwnmyt724-a11y/stremio-hebrew/main/logo.png`,
     resources: ["subtitles"],
     types: ["movie", "series"],
     idPrefixes: ["tt", "kitsu"]
 };
 
 app.get("/", (req, res) => {
-    res.send("Hebrew AI Subtitles v2.1 is Running!");
+    res.send("Hebrew AI Subtitles v2.2 is Running!");
 });
 
 app.get("/manifest.json", (req, res) => {
@@ -155,5 +157,5 @@ ${linesToTranslate.join("\n")}`;
 
 const port = process.env.PORT || 7000;
 app.listen(port, () => {
-    console.log(`Addon v2.1 running on port ${port}`);
+    console.log(`Addon v2.2 running on port ${port}`);
 });
